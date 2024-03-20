@@ -106,6 +106,22 @@ atoi(const char *s)
   return n;
 }
 
+void itoa(uint num, char* p){
+  // p 的空间应该是11
+  uint a[10];
+  int i=0;
+  for(;i<10;i++){
+    if (num==0) break;
+    a[i] = num%10;
+    num/=10;
+  }
+  p[i]='\0';
+  for (int j = i-1; j >=0; j--)
+  {
+    p[i-1-j] = a[j]+'0';
+  }
+}
+
 void*
 memmove(void *vdst, const void *vsrc, int n)
 {
