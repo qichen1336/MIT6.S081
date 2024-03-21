@@ -21,7 +21,6 @@ int main(int argc, char const *argv[])
         buf[current_char_static++] = 0;
         myargs[current_str_static++] = buf + current_char_static;
     }
-
     char myc;
     int current_str = current_str_static;
     int current_char = current_char_static;
