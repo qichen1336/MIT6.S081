@@ -39,6 +39,7 @@ main(void)
     for(;;){
       // this call to wait() returns if the shell exits,
       // or if a parentless process exits.
+      // mac OS 里面和这个很不一样， 如果你是ctrl + c了你的shell，异常退出，那么他会重来， 如果你是ctrl + d了你的shell，正常退出，那就结束了
       wpid = wait((int *) 0);
       if(wpid == pid){
         // the shell exited; restart it.

@@ -8,7 +8,7 @@ _entry:
         # set up a stack for C.
         # stack0 is declared in start.c,
         # with a 4096-byte stack per CPU.
-        # sp = stack0 + (hartid * 4096)
+        # sp = stack0 + (hartid * 4096) 因为这个时候栈应该是空的，所以要加，返回过去的是一个空栈
         la sp, stack0
         li a0, 1024*4
         csrr a1, mhartid

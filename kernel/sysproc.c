@@ -5,6 +5,8 @@
 #include "memlayout.h"
 #include "spinlock.h"
 #include "proc.h"
+#include "sysinfo.h" 
+// 这个系统 头文件 源文件的隔离做的越差了 我也不敢随便include  ，但是要 使用 struct sysinfo kernel_info 只能这么做了
 
 uint64
 sys_exit(void)
@@ -90,4 +92,26 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+// trace following system call
+uint64
+sys_trace(void){
+  int mask;
+  argint(0, &mask);
+  struct proc *p = myproc();
+  p->trace_mask = mask;
+  return 0;
+}
+uint64
+sys_sysinfo(void){
+  uint64 user_info;
+  struct sysinfo kernel_info;
+  argaddr(0, &user_info);
+  kernel_info.freemem = free_amount();
+  kernel_info.nproc = proc_num();
+  struct proc *p = myproc();
+  if(copyout(p->pagetable, (uint64)user_info, (char *)&kernel_info, sizeof(kernel_info)) < 0)
+      return -1;
+  return  0;
 }
