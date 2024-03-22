@@ -1,0 +1,11 @@
+usertrap()  at kernel/trap.c:67
+
+0x7  exec
+
+because “#define SSTATUS_SPP (1L << 8)”  so user mode
+
+lw	a3,0(zero) # 0 <_entry-0x80000000>   a3
+
+Write permission error. it is 0x80000000
+
+initcode  1
