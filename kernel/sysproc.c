@@ -73,9 +73,15 @@ sys_sleep(void)
 #ifdef LAB_PGTBL
 int
 sys_pgaccess(void)
-{
-  // lab pgtbl: your code here.
-  return 0;
+{  
+    uint64 myaddr ;
+    uint64 bitmask ;
+    int num;
+    argaddr(0, &myaddr);
+    argint(1, &num);
+    argaddr(2, &bitmask);
+    if( num<0|| num>64) return -1;
+    return pgaccess(myaddr, num, bitmask);
 }
 #endif
 

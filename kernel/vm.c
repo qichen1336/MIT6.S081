@@ -35,12 +35,13 @@ kvmmake(void)
 
   // map kernel text executable and read-only.
   kvmmap(kpgtbl, KERNBASE, KERNBASE, (uint64)etext-KERNBASE, PTE_R | PTE_X);
+  //etext 整除PAGE SIZE 这是怎么保证的？？？
 
   // map kernel data and the physical RAM we'll make use of.
   kvmmap(kpgtbl, (uint64)etext, (uint64)etext, PHYSTOP-(uint64)etext, PTE_R | PTE_W);
 
   // map the trampoline for trap entry/exit to
-  // the highest virtual address in the kernel.
+  // the highest virtual address in the kernel.   // 感觉TRAMPOLINE不是最高的虚拟地址啊？？？？
   kvmmap(kpgtbl, TRAMPOLINE, (uint64)trampoline, PGSIZE, PTE_R | PTE_X);
 
   // allocate and map a kernel stack for each process.
@@ -67,7 +68,8 @@ kvminithart()
   w_satp(MAKE_SATP(kernel_pagetable));
 
   // flush stale entries from the TLB.
-  sfence_vma();
+  sfence_vma();  
+  // 这么想，如果没有前后刷新，多线程操作可能会发生什么？？？
 }
 
 // Return the address of the PTE in page table pagetable
@@ -189,7 +191,8 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
     if((*pte & PTE_V) == 0)
       panic("uvmunmap: not mapped");
     if(PTE_FLAGS(*pte) == PTE_V)
-      panic("uvmunmap: not a leaf");
+      panic("uvmunmap: not a leaf"); 
+    // 感觉walk可能不会有那么复杂的返回
     if(do_free){
       uint64 pa = PTE2PA(*pte);
       kfree((void*)pa);
@@ -248,7 +251,7 @@ uvmalloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz, int xperm)
     memset(mem, 0, PGSIZE);
     if(mappages(pagetable, a, PGSIZE, (uint64)mem, PTE_R|PTE_U|xperm) != 0){
       kfree(mem);
-      uvmdealloc(pagetable, a, oldsz);
+      uvmdealloc(pagetable, a , oldsz);//失败了则立即释放！
       return 0;
     }
   }
@@ -300,7 +303,7 @@ uvmfree(pagetable_t pagetable, uint64 sz)
 {
   if(sz > 0)
     uvmunmap(pagetable, 0, PGROUNDUP(sz)/PGSIZE, 1);
-  freewalk(pagetable);
+  freewalk(pagetable); 
 }
 
 // Given a parent process's page table, copy
@@ -330,12 +333,12 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
     if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){
       kfree(mem);
       goto err;
-    }
+    }// 这里fork了之后会立即复制mem的值的么？？ 这样是不是不是很合理？
   }
   return 0;
 
  err:
-  uvmunmap(new, 0, i / PGSIZE, 1);
+  uvmunmap(new, 0, i / PGSIZE, 1); // 这里是不是用uvmfree 比较好？ （也不一定，这个函数是copy）
   return -1;
 }
 
@@ -362,7 +365,7 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
   pte_t *pte;
 
   while(len > 0){
-    va0 = PGROUNDDOWN(dstva);
+    va0 = PGROUNDDOWN(dstva);// 这个PGROUNDDOWN 是为了拷贝偏移量
     if(va0 >= MAXVA)
       return -1;
     pte = walk(pagetable, va0, 0);
@@ -386,12 +389,12 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
 // Copy len bytes to dst from virtual address srcva in a given page table.
 // Return 0 on success, -1 on error.
 int
-copyin(pagetable_t pagetable, char *dst, uint64 srcva, uint64 len)
+copyin(pagetable_t pagetable, char *dst, uint64 srcva, uint64 len)// 这么说是只有用户态内存会做页表转换么？？
 {
   uint64 n, va0, pa0;
 
   while(len > 0){
-    va0 = PGROUNDDOWN(srcva);
+    va0 = PGROUNDDOWN(srcva); 
     pa0 = walkaddr(pagetable, va0);
     if(pa0 == 0)
       return -1;
@@ -439,13 +442,35 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
       --max;
       p++;
       dst++;
-    }
-
+    }  
+    //这里是不是也能像memmove 考虑从后往前拷贝？ 防止值溢出
+    // 但是我想不通，这里用户态内存的转换，真的是软件来实现的么？
     srcva = va0 + PGSIZE;
   }
   if(got_null){
     return 0;
   } else {
     return -1;
+  }
+}
+
+void vmprint(pagetable_t pagetable){
+     printf("page table %p\n",pagetable);
+     vmprint_rec(pagetable,0);
+}
+
+void
+vmprint_rec(pagetable_t pagetable, int depth)
+{
+  for(int i = 0; i < 512; i++){
+    pte_t pte = pagetable[i];
+    if(pte & PTE_V){
+      printf("..");
+      for(int i=0;i<depth;i++) printf(" ..");
+      printf("%d: pte %p pa %p\n",i,pte,PTE2PA(pte));
+      uint64 child = PTE2PA(pte);
+      if ((pte & (PTE_R|PTE_W|PTE_X)) == 0)
+         vmprint_rec((pagetable_t) child, depth+1);
+    }
   }
 }

@@ -132,6 +132,17 @@ found:
     return 0;
   }
 
+  // Allocate a usyscall page
+  if((p->usyscall_page = (struct usyscall *)kalloc()) == 0)
+  {
+    freeproc(p);
+    release(&p->lock);
+    return 0;
+  }
+  p->usyscall_page->pid = p->pid;
+
+
+
   // An empty user page table.
   p->pagetable = proc_pagetable(p);
   if(p->pagetable == 0){
@@ -158,6 +169,11 @@ freeproc(struct proc *p)
   if(p->trapframe)
     kfree((void*)p->trapframe);
   p->trapframe = 0;
+
+  if(p->usyscall_page)
+    kfree((void*)p->usyscall_page);
+  p->usyscall_page = 0;
+
   if(p->pagetable)
     proc_freepagetable(p->pagetable, p->sz);
   p->pagetable = 0;
@@ -188,7 +204,7 @@ proc_pagetable(struct proc *p)
   // only the supervisor uses it, on the way
   // to/from user space, so not PTE_U.
   if(mappages(pagetable, TRAMPOLINE, PGSIZE,
-              (uint64)trampoline, PTE_R | PTE_X) < 0){
+              (uint64)trampoline, PTE_R | PTE_X) < 0 ){
     uvmfree(pagetable, 0);
     return 0;
   }
@@ -202,6 +218,15 @@ proc_pagetable(struct proc *p)
     return 0;
   }
 
+  if(  mappages(pagetable, USYSCALL, PGSIZE,
+              (uint64)p->usyscall_page, PTE_R | PTE_U ) < 0 ){
+    uvmunmap(pagetable, TRAMPOLINE, 1, 0);
+    uvmunmap(pagetable, TRAPFRAME, 1, 0);
+    uvmfree(pagetable, 0);
+    return 0;
+  }
+
+
   return pagetable;
 }
 
@@ -212,6 +237,8 @@ proc_freepagetable(pagetable_t pagetable, uint64 sz)
 {
   uvmunmap(pagetable, TRAMPOLINE, 1, 0);
   uvmunmap(pagetable, TRAPFRAME, 1, 0);
+  uvmunmap(pagetable, USYSCALL, 1, 0);
+
   uvmfree(pagetable, sz);
 }
 
@@ -245,6 +272,9 @@ userinit(void)
   // prepare for the very first "return" from kernel to user.
   p->trapframe->epc = 0;      // user program counter
   p->trapframe->sp = PGSIZE;  // user stack pointer
+
+  p->usyscall_page->pid = 1;
+
 
   safestrcpy(p->name, "initcode", sizeof(p->name));
   p->cwd = namei("/");
@@ -686,3 +716,20 @@ procdump(void)
     printf("\n");
   }
 }
+
+int pgaccess(uint64 myaddr, int num, uint64 mask_pointer){
+    struct proc * p = myproc();
+    pte_t* pte;
+    uint64 buf = 0L;
+    for(int i = 0; i < num; i++)
+    {
+      if((pte = walk(p->pagetable, myaddr+i*PGSIZE, 0))==0) return -1;
+      if(PTE_A & (*pte))  buf |= (1L<<i);
+      *pte = (*pte)&(~PTE_A);
+    }
+    int len =  ((num+7)&(~7)) >>3;
+    printf("%d %d\n",num, len);
+    if (copyout(p->pagetable, mask_pointer, (char*)&buf, len)<0) return -1;
+    return 0;
+}
+
