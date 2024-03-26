@@ -77,8 +77,21 @@ usertrap(void)
     exit(-1);
 
   // give up the CPU if this is a timer interrupt.
-  if(which_dev == 2)
-    yield();
+  if(which_dev == 2){
+    if(p->interval!=0){
+      acquire(&p->lock);
+      p->current_tick++;
+      if(p->current_tick >= p->interval && p->come_handle ==0){
+          memmove(p->trapframe_backup, p->trapframe,  sizeof(struct trapframe));
+          p->current_tick = 0;
+          p->come_handle =1;
+          p->trapframe->epc = p->fn;
+      }
+      release(&p->lock);
+    }
+     yield();
+  }
+    
 
   usertrapret();
 }
@@ -102,7 +115,7 @@ usertrapret(void)
 
   // set up trapframe values that uservec will need when
   // the process next traps into the kernel.
-  p->trapframe->kernel_satp = r_satp();         // kernel page table
+  p->trapframe->kernel_satp = r_satp();         // kernel page table // 这个是satp好像还不能用呢！！！！
   p->trapframe->kernel_sp = p->kstack + PGSIZE; // process's kernel stack
   p->trapframe->kernel_trap = (uint64)usertrap;
   p->trapframe->kernel_hartid = r_tp();         // hartid for cpuid()
@@ -111,7 +124,7 @@ usertrapret(void)
   // to get to user space.
   
   // set S Previous Privilege mode to User.
-  unsigned long x = r_sstatus();
+  unsigned long x = r_sstatus();   // 本来不就应该是user么？？？
   x &= ~SSTATUS_SPP; // clear SPP to 0 for user mode
   x |= SSTATUS_SPIE; // enable interrupts in user mode
   w_sstatus(x);

@@ -112,7 +112,7 @@ exec(char *path, char **argv)
   // arguments to user main(argc, argv)
   // argc is returned via the system call return
   // value, which goes in a0.
-  p->trapframe->a1 = sp;
+  p->trapframe->a1 = sp;// sp 这个时候就是argv的地址
 
   // Save program name for debugging.
   for(last=s=path; *s; s++)

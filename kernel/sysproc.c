@@ -51,6 +51,7 @@ sys_sbrk(void)
 uint64
 sys_sleep(void)
 {
+  backtrace();
   int n;
   uint ticks0;
 
@@ -90,4 +91,30 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+uint64 
+sys_sigalarm(void){
+  struct proc* p = myproc();
+  int interval;
+  uint64 fun;
+  argint(0, &interval);
+    argaddr(1, &fun);
+  if(interval<0) return -1;
+  if(walk(p->pagetable,fun,0)<0) return -1;
+  p->interval = interval;
+  p->fn = fun;
+  p->current_tick = 0;
+  return 0;
+}
+
+uint64 
+sys_sigreturn(void){
+  struct proc *p = myproc();
+  acquire(&p->lock);
+  // 这里要不要把p->trapframe-> 的值保留一下？？
+  memmove(p->trapframe,p->trapframe_backup,sizeof(struct trapframe));
+  p->come_handle =0;
+  release(&p->lock);
+  return p->trapframe->a0;
 }
