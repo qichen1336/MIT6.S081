@@ -35,6 +35,8 @@ sys_wait(void)
   return wait(p);
 }
 
+// 扩展/缩小 heap 的边界
+// 返回变动之前的 heap 顶地址
 uint64
 sys_sbrk(void)
 {
