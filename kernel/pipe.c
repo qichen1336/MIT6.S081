@@ -104,7 +104,7 @@ pipewrite(struct pipe *pi, uint64 addr, int n)
 
 int
 piperead(struct pipe *pi, uint64 addr, int n)
-{
+{  
   int i;
   struct proc *pr = myproc();
   char ch;
@@ -128,3 +128,5 @@ piperead(struct pipe *pi, uint64 addr, int n)
   release(&pi->lock);
   return i;
 }
+// 为什么这里读和写的控制逻辑不一样呢？？？？
+// 按道理应该都要防止被错误唤醒和lost wake up

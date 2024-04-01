@@ -18,7 +18,7 @@ struct thread {
 struct thread all_thread[MAX_THREAD];
 struct thread *current_thread;
 extern void thread_switch(uint64, uint64);
-              
+
 void 
 thread_init(void)
 {
@@ -60,6 +60,7 @@ thread_schedule(void)
      * Invoke thread_switch to switch from t to next_thread:
      * thread_switch(??, ??);
      */
+    thread_switch((uint64) t, (uint64) current_thread);
   } else
     next_thread = 0;
 }
@@ -73,8 +74,12 @@ thread_create(void (*func)())
     if (t->state == FREE) break;
   }
   t->state = RUNNABLE;
-  // YOUR CODE HERE
+  *(uint64*)(t->stack) = (uint64)func;
+  *(uint64*)(t->stack+8)= (uint64)(t->stack + STACK_SIZE);
 }
+
+// void thread_switch(uint64 a, uint64 b){
+// }
 
 void 
 thread_yield(void)
