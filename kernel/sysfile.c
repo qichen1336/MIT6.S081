@@ -256,7 +256,7 @@ create(char *path, short type, short major, short minor)
   if((ip = dirlookup(dp, name, 0)) != 0){
     iunlockput(dp);
     ilock(ip);
-    if(type == T_FILE && (ip->type == T_FILE || ip->type == T_DEVICE))
+    if( (type == T_FILE && (ip->type == T_FILE || ip->type == T_DEVICE) )|| (type == T_SYMLINK && ip->type == T_SYMLINK) )
       return ip;
     iunlockput(ip);
     return 0;
@@ -313,7 +313,6 @@ sys_open(void)
   argint(1, &omode);
   if((n = argstr(0, path, MAXPATH)) < 0)
     return -1;
-
   begin_op();
 
   if(omode & O_CREATE){
@@ -323,6 +322,9 @@ sys_open(void)
       return -1;
     }
   } else {
+
+    int count =0;
+    myopen:
     if((ip = namei(path)) == 0){
       end_op();
       return -1;
@@ -332,6 +334,13 @@ sys_open(void)
       iunlockput(ip);
       end_op();
       return -1;
+    }
+    if (ip->type == T_SYMLINK && ((O_NOFOLLOW & omode)==0) ){
+       readi(ip,0,(uint64)path,0,MAXPATH); // 这里考虑一下可能的失败
+       iunlockput(ip);
+       count++;
+      if (count==11) {end_op(); return -1;}
+      else{goto myopen;}
     }
   }
 
@@ -502,4 +511,46 @@ sys_pipe(void)
     return -1;
   }
   return 0;
+}
+
+uint64 
+sys_symlink(void)
+{
+  char name[DIRSIZ], target[MAXPATH], path[MAXPATH];
+  struct inode *dp, *newdp;
+
+  if(argstr(0, target, MAXPATH) < 0 || argstr(1, path, MAXPATH) < 0)
+    return -1;
+  
+  begin_op();
+
+  /* No need to check target because nonexistence of target still return 0 */
+  ;
+
+  // In order to ensure it holds a copy of the on-disk 
+  // inode, code must call ilock.
+  if((dp = namei(path)) == 0) {
+    // softlink needs to ensure the `path` is unique
+    if((dp = nameiparent(path, name)) == 0) {
+      // parent path not exists, this is forbidden
+      goto bad;
+    }
+    else {
+      // allocate new inode with new name, with newip.lock held
+      newdp = create(path, T_SYMLINK, 0, 0);
+      // write data into new inode
+      if(writei(newdp, 0, (uint64)target, 0, MAXPATH) != MAXPATH) {
+        iunlockput(newdp);
+        goto bad; 
+      }
+      iunlockput(newdp);
+    }
+  }
+
+  end_op();
+  return 0;
+
+bad:
+  end_op();
+  return -1;
 }
